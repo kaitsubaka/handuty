@@ -4,9 +4,7 @@ Current limitations and work still to do. Implemented changes belong in `CHANGEL
 
 ## Gen 3 experiment (v3)
 
-- Production deploy (`aws amplifygen3 deploy --env production`) and its demo accounts
-  (`scripts/create-demo-users.sh production`), after preview was checked.
-- Sign-in from the browser UI was not clicked through on preview (the API flows were); check the
+- Sign-in from the browser UI was not clicked through (the API flows were, on preview); check the
   login page, the booking calendar and the chat polling by hand.
 - Run Amplify's security lint (`aws amplifygen3 db lint --env preview`): it needs Docker, Finch
   or a local `psql` 16+, none of which is installed; the PGlite tests cover the same RLS and

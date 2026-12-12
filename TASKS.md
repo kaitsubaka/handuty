@@ -22,7 +22,9 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked or wit
       refused (`SLOT_TAKEN`), busy slots without names, worker sees the booking but not the
       client's private profile, chat both ways, `FORBIDDEN` cancel by the worker, cancel by the
       client; rule errors arrive as HTTP 400, code `P0001`, message `HANDUTY:<CODE>`
-- [ ] 8 Production deploy and demo accounts (`TODO.md`)
+- [x] 8 Production deploy (2026-12-12): https://handuty.amplify.app, migration applied,
+      `/health` 200; demo accounts created (`scripts/create-demo-users.sh production`) and their
+      profiles completed (Worker, Customer); visitor checks and sign-in of both accounts pass
 - [ ] 9 Keep Gen 3 or go back to Gen 2
 
 ## v2.0 — Amplify Gen 2 migration
