@@ -6,10 +6,9 @@ import { IntlProvider } from 'react-intl';
 import { MemoryRouter } from 'react-router-dom';
 import en from '../src/locales/en.json';
 
-const queries = vi.hoisted(() => ({ myBookings: vi.fn() }));
+const data = vi.hoisted(() => ({ myBookings: vi.fn() }));
 
-vi.mock('../src/lib/amplify', () => ({ client: { mutations: {} }, guestClient: {} }));
-vi.mock('../src/lib/queries', () => queries);
+vi.mock('../src/lib/data', () => data);
 vi.mock('../src/context/Session', () => ({
   useSession: () => ({
     status: 'ready',
@@ -31,7 +30,7 @@ function renderAppointments() {
 }
 
 beforeEach(() => {
-  queries.myBookings.mockResolvedValue([]);
+  data.myBookings.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -48,13 +47,13 @@ describe('Appointments', () => {
 
     await user.click(screen.getByRole('button', { name: 'past' }));
     expect(switchBox.checked).toBe(true);
-    expect(queries.myBookings).toHaveBeenLastCalledWith(expect.anything(), { upcoming: false });
+    expect(data.myBookings).toHaveBeenLastCalledWith(expect.anything(), { upcoming: false });
 
     await user.click(screen.getByRole('button', { name: 'past' }));
     expect(switchBox.checked).toBe(true);
 
     await user.click(screen.getByRole('button', { name: 'upcoming' }));
     expect(switchBox.checked).toBe(false);
-    expect(queries.myBookings).toHaveBeenLastCalledWith(expect.anything(), { upcoming: true });
+    expect(data.myBookings).toHaveBeenLastCalledWith(expect.anything(), { upcoming: true });
   });
 });

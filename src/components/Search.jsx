@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useIntl } from 'react-intl';
 import searchIcon from '../assets/searchIcon.svg';
 import { CATEGORIES } from '../constants/categories';
-import { client } from '../lib/amplify';
-import { run } from '../lib/api';
+import { serviceDirectory } from '../lib/data';
 import './Search.css';
 
 /** Search box with autocomplete over category names and worker names. */
@@ -15,7 +14,7 @@ export default function Search() {
   const [workerNames, setWorkerNames] = useState([]);
 
   useEffect(() => {
-    run(client.models.Service.list({ selectionSet: ['workerName'], limit: 1000 }))
+    serviceDirectory()
       .then((services) =>
         setWorkerNames([...new Set(services.map((service) => service.workerName))]),
       )

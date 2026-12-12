@@ -17,8 +17,8 @@ import EmptyState from '../components/EmptyState';
 import { categoryMessageId } from '../constants/categories';
 import { ROLES } from '../constants/roles';
 import { useSession } from '../context/Session';
+import { myBookings, myChats, myServices } from '../lib/data';
 import { durationMinutes } from '../lib/dates';
-import { myBookings, myChats, myServices } from '../lib/queries';
 import './Home.css';
 
 const FEATURED = [

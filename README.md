@@ -15,20 +15,23 @@ starts in `SPECS.md` and ends in tests and `CHANGELOG.md`.
 
 ## Stack
 
-| Layer          | Technology                                                                     |
-| -------------- | ------------------------------------------------------------------------------ |
-| Front end      | React 19, Vite, React Router 7, Bootstrap 5, react-intl (es/en), d3            |
-| Auth           | Amazon Cognito (email + verification code), guest access for the landing chart |
-| API            | AWS AppSync (GraphQL) with owner-based authorization and live subscriptions    |
-| Data           | Amazon DynamoDB (6 models, secondary indexes)                                  |
-| Business logic | One AWS Lambda (Node 22, arm64) for every write, pure rules with unit tests    |
-| Infrastructure | AWS Amplify Gen 2 (TypeScript, code-first), Amplify Hosting                    |
-| Tests          | Vitest + Testing Library (65 tests, no AWS needed)                             |
+This branch (`feature/amplify-gen3`) is an experiment on **AWS Amplify Gen 3**; the Gen 2
+version runs from `develop`.
+
+| Layer          | Technology                                                                  |
+| -------------- | --------------------------------------------------------------------------- |
+| Front end      | React 19, Vite, React Router 7, Bootstrap 5, react-intl (es/en), d3         |
+| Auth           | Managed Better Auth (email and password), public read for the landing chart |
+| API            | PostgREST-compatible data API (`@aws-amplifygen3/backend-client-js`)        |
+| Data           | PostgreSQL 17 with row-level security                                       |
+| Business logic | `security definer` Postgres functions, one transaction per operation        |
+| Infrastructure | AWS Amplify Gen 3 (`amplify.jsonc`, SQL migrations), Basic plan ($0)        |
+| Tests          | Vitest + Testing Library; the SQL rules run on PGlite (no AWS, no Docker)   |
 
 ```
-Browser ── reads ──► AppSync ──► DynamoDB        (owner rules decide what each user sees)
-        ── writes ─► AppSync ──► Lambda `api` ──► rules.ts ──► AppSync (IAM) ──► DynamoDB
-        ◄─ live ───  AppSync subscriptions (chat)
+Browser ── reads ──► data API ──► Postgres tables      (RLS decides what each user sees)
+        ── writes ─► data API ──► rpc: Postgres function ──► rules + writes, one transaction
+        ── chat ───  polls new messages every 4 s
 ```
 
 Details: [SPECS.md](SPECS.md) (decisions, business rules, data model),
@@ -36,7 +39,7 @@ Details: [SPECS.md](SPECS.md) (decisions, business rules, data model),
 
 ## Features
 
-- Sign-up in three steps (account, personal data, email code), adults only.
+- Sign-up in two steps (account, personal data), adults only (closed on the demo).
 - Clients: browse 11 categories, search with autocomplete, filter by price, sort by name,
   price or rating, book a slot (taken slots are disabled), cancel, rate, chat with workers.
 - Workers: publish one service per category, edit or delete it, see their bookings, chat.
@@ -45,7 +48,9 @@ Details: [SPECS.md](SPECS.md) (decisions, business rules, data model),
 
 ## Live demo
 
-https://develop.d1l89y1rcg3qnl.amplifyapp.com (Amplify Hosting, branch `develop`)
+- Gen 3 experiment: https://handuty.amplify.app (preview environment:
+  https://preview-d5py--handuty.amplify.app)
+- Gen 2 (branch `develop`): https://develop.d1l89y1rcg3qnl.amplifyapp.com
 
 Public sign-up is closed; sign in with one of the demo accounts:
 
@@ -55,26 +60,24 @@ Public sign-up is closed; sign in with one of the demo accounts:
 | Customer | `client@handuty.test` | `Handuty-Client-2026!` |
 
 They are shared demo accounts: anyone can read and change their data, so never put real
-personal data in them. Their passwords cannot be changed and they cannot be deleted from the
-app or the Cognito API. `.test` is a reserved domain, so no email is ever sent. To create them
-in a new environment, run `scripts/create-demo-users.sh <user-pool-id>` in AWS CloudShell.
+personal data in them. On Gen 3 their passwords can be changed from the app; the owner puts
+them back with `scripts/create-demo-users.sh` (which also creates them in a new environment).
 
 ## Run it
 
-Requirements: Node 20+ and, for the backend, an AWS account with credentials on the machine.
+Requirements: Node 22.12+ (24 for the Amplify CLI), the latest AWS CLI v2 (`aws amplifygen3`)
+and, for a local backend, Docker or Finch.
 
 ```sh
 npm install
-npm test
-npx ampx sandbox     # deploys a personal backend and writes amplify_outputs.json
-npm run dev          # http://localhost:3000
+npm test                         # UI tests and the SQL rules on PGlite
+aws amplifygen3 local run        # local Postgres, auth and data API (Docker or Finch)
+npm run dev                      # http://localhost:3000
 ```
 
-Deploy: connect the repository in the Amplify console (Amplify Hosting); `amplify.yml`
-deploys the backend, runs the tests and publishes the Vite build. Add the SPA rewrite rule in
-Hosting → Rewrites and redirects:
-`</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>`
-→ `/index.html` (200).
+Deploy: `aws login`, then `aws amplifygen3 deploy` (preview) or
+`aws amplifygen3 deploy --env production`. Each deploy applies the pending migrations, runs
+`npm run ci` and publishes `dist`.
 
 ## Credits
 

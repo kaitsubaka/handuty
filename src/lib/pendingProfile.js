@@ -1,12 +1,11 @@
-import { client } from './amplify';
-import { run } from './api';
+import { registerProfile } from './data';
 import { fromAwsDate, toAwsDate } from './dates';
 
 const KEY = 'handuty.pendingProfile';
 
 /**
- * The profile typed during sign-up is kept for the tab's lifetime, so a user who reloads while
- * confirming the email code does not have to type it again.
+ * The profile typed during sign-up is kept for the tab's lifetime, so a user whose profile could
+ * not be created right after sign-up does not have to type it again.
  */
 export function savePendingProfile(profile) {
   const { name, role, city, address, phone, idNumber, birthDate } = profile;
@@ -50,17 +49,7 @@ function clearPendingProfile() {
 }
 
 export async function createProfile(profile) {
-  const created = await run(
-    client.mutations.registerProfile({
-      name: profile.name.trim(),
-      role: profile.role,
-      city: profile.city.trim(),
-      address: profile.address.trim(),
-      phone: profile.phone.trim(),
-      idNumber: profile.idNumber.trim(),
-      birthDate: toAwsDate(profile.birthDate),
-    }),
-  );
+  const created = await registerProfile(profile);
   clearPendingProfile();
   return created;
 }

@@ -9,8 +9,8 @@ import Loading from '../components/Loading';
 import MessageModal from '../components/MessageModal';
 import { categoryMessageId } from '../constants/categories';
 import { useSession } from '../context/Session';
-import { client } from '../lib/amplify';
-import { errorMessageId, run } from '../lib/api';
+import { errorMessageId } from '../lib/api';
+import { bookService, busySlots, getService } from '../lib/data';
 import { datePickerLocale } from '../lib/datepicker';
 import { nextSlot, overlaps } from '../lib/dates';
 import './Forms.css';
@@ -33,10 +33,7 @@ export default function Book() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      run(client.models.Service.get({ id: serviceId })),
-      run(client.queries.busySlots({ serviceId })),
-    ])
+    Promise.all([getService(serviceId), busySlots(serviceId)])
       .then(([loaded, slots]) => {
         if (active) {
           setService(loaded);
@@ -75,13 +72,11 @@ export default function Book() {
     }
     setSending(true);
     try {
-      await run(
-        client.mutations.bookService({
-          serviceId,
-          startAt: startAt.toISOString(),
-          durationMinutes: duration,
-        }),
-      );
+      await bookService({
+        serviceId,
+        startAt: startAt.toISOString(),
+        durationMinutes: duration,
+      });
       setBooked(true);
     } catch (error) {
       setErrorId(errorMessageId(error));

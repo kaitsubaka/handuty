@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Button, Form, Modal } from 'react-bootstrap';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { CATEGORIES } from '../constants/categories';
-import { client } from '../lib/amplify';
-import { errorMessageId, run } from '../lib/api';
+import { errorMessageId } from '../lib/api';
+import { saveService } from '../lib/data';
 
 const MIN_PRICE = 1000;
 const MAX_PRICE = 10_000_000;
@@ -59,14 +59,12 @@ export default function ServiceModal({ show, service, takenCategories, onClose, 
     }
     setSaving(true);
     try {
-      const saved = await run(
-        client.mutations.saveService({
-          id: service?.id,
-          category: form.category,
-          pricePerHour: Number(form.pricePerHour),
-          description: form.description.trim(),
-        }),
-      );
+      const saved = await saveService({
+        id: service?.id,
+        category: form.category,
+        pricePerHour: Number(form.pricePerHour),
+        description: form.description.trim(),
+      });
       onSaved(saved);
     } catch (error) {
       setErrorId(errorMessageId(error));

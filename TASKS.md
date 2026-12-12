@@ -5,6 +5,28 @@ described in `CHANGELOG.md`.
 
 Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked or with a note
 
+## v3.0 — Amplify Gen 3 experiment (`feature/amplify-gen3`)
+
+- [x] 1 Research Gen 3 (docs, CLI, SDK `@aws-amplifygen3/backend-client-js` 1.0.0) and map every
+      v2 piece to it (SPECS D14)
+- [x] 2 `amplify.jsonc` and the schema migration: 6 tables, RLS, 10 functions with R1–R8
+- [x] 3 Rule, RLS and grant tests on PGlite (`tests/database.test.ts`)
+- [x] 4 Front end on `lib/data.js` and `lib/auth.js`; chat polling; Login and Register without
+      the Cognito-only steps
+- [x] 5 Docs (SPECS, ARCHITECTURE, TODO, CHANGELOG, README, CLAUDE.md, CODESTYLE)
+- [x] 6 Preview deploy (2026-12-12, us-east-1, app `handuty`): migration applied, `/health` 200,
+      site 200; as a visitor the catalog is readable and profiles, private profiles and the write
+      functions are refused; landing chart renders from the public read with no console errors
+- [x] 7 Signed-in API check on preview with both demo accounts (18/18): profile completion,
+      `PROFILE_EXISTS`, service publish and `CATEGORY_TAKEN`, search, booking price, overlap
+      refused (`SLOT_TAKEN`), busy slots without names, worker sees the booking but not the
+      client's private profile, chat both ways, `FORBIDDEN` cancel by the worker, cancel by the
+      client; rule errors arrive as HTTP 400, code `P0001`, message `HANDUTY:<CODE>`
+- [x] 8 Production deploy (2026-12-12): https://handuty.amplify.app, migration applied,
+      `/health` 200; demo accounts created (`scripts/create-demo-users.sh production`) and their
+      profiles completed (Worker, Customer); visitor checks and sign-in of both accounts pass
+- [ ] 9 Keep Gen 3 or go back to Gen 2
+
 ## v2.0 — Amplify Gen 2 migration
 
 ### Phase 0 — Documentation

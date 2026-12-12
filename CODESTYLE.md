@@ -21,9 +21,10 @@
 - No dead code, stubs, placeholders or half-finished features.
 - No TODO/FIXME comments in code: pending work goes to `TODO.md`.
 - Every change is tested before it is considered done (`npm test`), and the build passes
-  (`npm run build`, `npm run typecheck` for the backend).
-- Business rules live in pure functions (`amplify/functions/api/rules.ts`) with unit tests;
-  handlers only load, authorise and write.
+  (`npm run build`, `npm run typecheck` for the TypeScript tests).
+- Business rules live in Postgres functions in `migrations/`, tested in
+  `tests/database.test.ts`; a broken rule calls `private.fail('<CODE>')`. Migrations are never
+  edited once applied: a change is a new migration.
 - Never swallow errors. Log with a `[tag]` prefix: `console.error` for what failed and must be
   looked at, `console.warn` for a failure the app works around, `console.info` for events.
 - Every error a user can cause reaches them as a translated message (`error.<CODE>`).
@@ -33,16 +34,15 @@
 - Prettier formats everything (`.prettierrc.json`: single quotes, semicolons, trailing
   commas, 100 columns). Run `npm run format` before every commit.
 - ESLint must report nothing (`npm run lint`): the React, Hooks and Fast Refresh rules for the
-  front end and typescript-eslint for `amplify/`. Fix the finding instead of disabling the
-  rule. The Amplify build runs `lint` and `format:check` and fails on either.
+  front end and typescript-eslint for the TypeScript tests. Fix the finding instead of disabling
+  the rule. The deploy runs `npm run ci` and fails on any finding.
 - React: function components and hooks; one page per file in `src/pages/` with its CSS next to
   it; shared pieces in `src/components/`.
 
 ## Dependencies
 
-- After adding, removing or updating a package, run `npm install --package-lock-only` and
-  `npm run check:lock`: npm can write a lockfile without the packages bundled inside the
-  Amplify constructs, and the build's `npm ci` then refuses it.
+- After adding, removing or updating a package, run `npm run check:lock`: the deploy installs
+  with `npm ci`.
 
 ## Branches (gitflow)
 

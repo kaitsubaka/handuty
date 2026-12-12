@@ -2,36 +2,34 @@
 
 Current limitations and work still to do. Implemented changes belong in `CHANGELOG.md`.
 
-## Deploy
+## Gen 3 experiment (v3)
 
-- Demo accounts: `scripts/create-demo-users.sh <user-pool-id>` in AWS CloudShell creates the two
-  accounts listed in `README.md`; public sign-up is closed (SPECS D12).
-- The demo passwords are public, but they cannot be changed (SPECS D13); anyone can still
-  edit the demo profiles, services and bookings through the app.
+- Sign-in from the browser UI was not clicked through (the API flows were, on preview); check the
+  login page, the booking calendar and the chat polling by hand.
+- Run Amplify's security lint (`aws amplifygen3 db lint --env preview`): it needs Docker, Finch
+  or a local `psql` 16+, none of which is installed; the PGlite tests cover the same RLS and
+  grants.
+- Connect the GitHub repository to the Gen 3 app (Git source `master` for production) once the
+  experiment is kept; until then deploys come from the CLI.
+- Local backend: needs Docker Desktop or Finch (`aws amplifygen3 local run`).
+- Decide between Gen 3 and Gen 2 (`develop`) after the check; remove the Gen 2 app and its
+  Budgets alert if Gen 3 stays.
 
-- Local sandbox (optional): install the AWS CLI (`winget install Amazon.AWSCLI`), sign in with
-  IAM Identity Center (`aws configure sso`), then `npx ampx sandbox` deploys a personal copy
-  and writes `amplify_outputs.json`.
+## Regressions accepted for the experiment
 
-## Verification after the first deploy
-
-- `Message.onCreate` reaches both participants live (checked on `develop`); check with a third
-  account that it reaches nobody else (owner filtering with `ownersDefinedIn('participants')`
-  on events written by IAM).
-- If public sign-up is reopened: check that the Cognito default email sender delivers the
-  verification code (it is limited to a few emails per day; SES is needed for real traffic).
+- Demo passwords can be changed or reset from the app: Better Auth has no switch to turn
+  `changePassword` or password reset off. `scripts/create-demo-users.sh` puts them back.
+- No custom response headers for a static site: HSTS and `frame-ancestors` are gone; the CSP is
+  a meta tag injected by the build.
+- No realtime: the chat polls (4 s for the open chat, 15 s for the list).
+- The Basic plan pauses the backend after 7 days without traffic (`aws amplifygen3 backend
+resume`), and a sleeping backend takes a few seconds to wake on the first request.
 
 ## Backend
 
-- Double booking under concurrency: two clients booking the same slot at the same instant can
-  both pass the overlap check. A DynamoDB transaction with one lock item per service slot
-  would close it.
-- `rateBooking` updates the service average with read-then-write; two ratings at the same
-  instant can lose one. An atomic `ADD` on `ratingSum`/`ratingCount` would fix it.
-- `busySlots` reads at most 1000 upcoming bookings of a service.
+- `busy_slots` returns every upcoming booking of a service; fine for a demo.
 - Rate limits are per user and per chat; one account can still call read queries as fast as
-  AppSync allows. A per-IP limit needs AWS WAF, which is not free.
-- `customHttp.yml` keeps `'unsafe-inline'` for styles (Bootstrap and d3 set inline styles).
+  the data API allows (it throttles with `THROTTLED`).
 - Account deletion and data export are not implemented.
 
 ## Front end
@@ -39,8 +37,7 @@ Current limitations and work still to do. Implemented changes belong in `CHANGEL
 - The v1 layout is desktop-first (fixed 270 px sidebar, `vh`/`vw` sizes); it needs a mobile
   layout.
 - CSS class names are still the v1 Spanish ones (`.citas`, `.perfil`…).
-- Search loads every service to build the autocomplete; fine for a demo, needs a search index
-  (or a `workerName` index) at scale.
+- Search loads every service to build the autocomplete; at scale it needs a search function
+  (Postgres full text search is available).
 - Profile photos are the same placeholder avatar for everyone.
-- The v1 "QR" icon on appointments was a placeholder and was dropped; check-in by QR is not
-  implemented.
+- Check-in by QR is not implemented.

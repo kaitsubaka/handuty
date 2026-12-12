@@ -6,134 +6,113 @@ pending work in `TODO.md`, implemented changes in `CHANGELOG.md`.
 ## 1. Runtime
 
 ```
- Browser (React SPA, Vite build)                         AWS (one Amplify Gen 2 app)
- ┌─────────────────────────────────┐   SRP sign-in   ┌───────────────────────────────┐
- │ aws-amplify/auth ───────────────┼────────────────►│ Cognito User Pool (email)     │
- │                                 │                 │ Cognito Identity Pool (guest) │
- │ aws-amplify/data                │                 └───────────────────────────────┘
- │  reads: models.*.get/list/index ├──── GraphQL ───►┌───────────────────────────────┐
- │  writes: mutations.*            │   (user pool    │ AppSync API                   │
- │  live: Message.onCreate (ws)    │◄── or IAM) ─────┤  model resolvers ──► DynamoDB │
- └─────────────────────────────────┘                 │  custom ops ──► Lambda `api` ─┤
-                                                     │        ▲           (IAM)      │
-                                                     │        └── models.* via IAM ◄─┘
-                                                     └───────────────────────────────┘
+ Browser (React SPA, Vite build)                    AWS (one Amplify Gen 3 app)
+ ┌─────────────────────────────────┐  /auth/*   ┌──────────────────────────────────┐
+ │ lib/auth.js ────────────────────┼───────────►│ managed Better Auth              │
+ │   (session → 15 min JWT)        │            │  (users in the auth schema)      │
+ │                                 │            ├──────────────────────────────────┤
+ │ lib/data.js                     │  /rest/*   │ PostgREST-compatible data API    │
+ │  reads: from(table).select()    ├───────────►│  role anon | authenticated       │
+ │  writes: rpc(function, args)    │ (JWT +     │        │                         │
+ │  chat: polls messages every 4 s │ publ. key) │        ▼                         │
+ └─────────────────────────────────┘            │ PostgreSQL 17                    │
+                                                │  tables under RLS (select only)  │
+                                                │  security definer functions:     │
+                                                │  rules + writes, one transaction │
+                                                └──────────────────────────────────┘
 ```
 
-- **Reads** go straight from the browser to AppSync with the user pool token; owner rules on
-  each model decide which records come back (SPECS §5).
-- **Writes** are custom mutations resolved by the `api` Lambda. It checks the business rules
-  (`rules.ts`), then writes through AppSync with IAM (`allow.resource(api)`), so model
-  subscriptions still fire for the readers.
-- **Chat** is live through the `Message.onCreate` subscription, filtered by `chatId`; AppSync
-  filters subscription events by the same owner rule (`participants`), to be confirmed on the
-  first deploy (`TODO.md`).
-- **Landing chart**: visitors read `Service` through the Identity Pool guest role
-  (`guestClient`), signed-in users through the user pool (`client`).
+- **Reads** go to the data API with the user's JWT; row-level security policies decide which
+  rows come back (SPECS §5). Visitors send only the publishable key (`anon`) and can read
+  `services` alone.
+- **Writes** are Postgres functions called with `rpc()`. Each is `security definer` with an
+  empty `search_path`: it reads the caller from `auth.uid()`, checks the business rules and
+  writes in one transaction. Users have no `insert`, `update` or `delete` grant on any table.
+- **Concurrency** is handled by the database: an exclusion constraint (`btree_gist`) refuses
+  overlapping bookings of a service, a unique constraint refuses a second service in a
+  category, `book_service` locks the client's profile row so the booking quota cannot be
+  passed twice at once, and ratings and chat activity are single `update` statements.
+- **Chat** has no realtime in Gen 3: the open chat polls for messages newer than the last one
+  every 4 s and the chat list every 15 s, only while the tab is visible.
 
 ## 2. Repository layout
 
 ```
-amplify/                    Amplify Gen 2 backend (TypeScript, its own tsconfig)
-  backend.ts                defineBackend({ auth, data, api })
-  auth/resource.ts          email sign-in, verification email text, no account recovery
-  auth/pre-token-generation/ trigger that drops the self-service scope from access tokens
-  data/resource.ts          schema: enums, 6 models, 1 custom type, custom query + mutations
-  functions/api/
-    resource.ts             defineFunction (Node 22, arm64, 512 MB, 10 s, logs 1 week, data stack)
-    handler.ts              routes each operation to a resolver, data client with IAM
-    invocation.ts           reads field, arguments and caller from Amplify's function event
-    rules.ts                pure business rules, RuleError codes (unit tested)
+amplify.jsonc               Gen 3 app: build command, SPA fallback, sign-in settings per environment
+migrations/                 SQL migrations, applied in name order by every deploy (no down migrations)
+  20261212000000_handuty_schema.sql   enums, 6 tables, RLS, private helpers, 10 functions, grants
+scripts/create-demo-users.sh          demo accounts (create, or put the published password back)
 src/                        React app (JSX)
-  main.jsx                  Amplify.configure, IntlProvider, Router, SessionProvider
+  main.jsx                  IntlProvider, Router, SessionProvider
   App.jsx                   routes, lazy pages, RequireSession guards
-  context/Session.jsx       auth + profile state machine, Hub listener
-  lib/                      amplify clients, api helpers, queries, dates, validation, locale
-  components/               layout, sidebar, modals, search, chart, chat pieces, sign-up steps
-  pages/                    one file per route, with its CSS
-  constants/                categories, roles, navigation
-  locales/                  es.json, en.json (same keys, enforced by a test)
-  assets/                   illustrations and icons of v1
-tests/                      vitest: rules (node), api helpers, Login, Register, Book and Appointments (jsdom)
-amplify.yml                 Amplify Hosting build: backend pipeline-deploy, tests, Vite build
-customHttp.yml              security headers for every hosted file (CSP, HSTS, framing)
+  context/                  session state (auth user + profile)
+  lib/backend.js            the Gen 3 client, created on first use
+  lib/auth.js               sign-in, sign-up, sign-out, current user id
+  lib/data.js               every read and write the pages use; returns camelCase objects
+  lib/api.js                `{ data, error }` → value or `ApiError`; error → message id
+  lib/                      dates, validation, locale, pending sign-up profile
+  components/ pages/ constants/ locales/ assets/   UI as in v2
+tests/                      vitest
+  db/platform.sql           stand-in for the Gen 3 platform (auth schema, roles, auth.uid())
+  db/database.ts            PGlite database with every migration, helpers to call as a user
+vite.config.js              inlines the backend URL and key, CSP meta tag, dev server on :3000
 ```
 
-## 3. Data schema (`amplify/data/resource.ts`)
+## 3. Database (`migrations/`)
 
-| Model            | Identifier                     | Secondary indexes (query field)                                                                                                   | Read rule                                       |
-| ---------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `Profile`        | `userId`                       | –                                                                                                                                 | `authenticated`                                 |
-| `PrivateProfile` | `userId`                       | –                                                                                                                                 | `ownerDefinedIn('userId').identityClaim('sub')` |
-| `Service`        | `id`                           | `workerId` (`servicesByWorker`), `category` (`servicesByCategory`)                                                                | `authenticated`, `guest`                        |
-| `Booking`        | `id`                           | `clientId`+`startAt` (`bookingsByClient`), `workerId`+`startAt` (`bookingsByWorker`), `serviceId`+`startAt` (`bookingsByService`) | owner in `clientId`, owner in `workerId`        |
-| `Chat`           | `id` = `<clientId>_<workerId>` | `clientId`+`lastMessageAt`, `workerId`+`lastMessageAt`                                                                            | owners in `participants`                        |
-| `Message`        | `id`                           | `chatId`+`sentAt` (`messagesByChat`)                                                                                              | owners in `participants`                        |
+| Table              | Primary key | Other keys and indexes                                                      | RLS read policy                    |
+| ------------------ | ----------- | --------------------------------------------------------------------------- | ---------------------------------- |
+| `profiles`         | `user_id`   | FK to `auth."user"`                                                         | signed in                          |
+| `private_profiles` | `user_id`   | FK to `profiles`                                                            | `auth.uid() = user_id`             |
+| `services`         | `id`        | unique (`worker_id`, `category`); index on `category`                       | everyone (`anon`, `authenticated`) |
+| `bookings`         | `id`        | exclusion (`service_id`, time range); (`client_id`/`worker_id`, `start_at`) | `auth.uid()` is client or worker   |
+| `chats`            | `id`        | unique (`client_id`, `worker_id`); by participant + activity                | `auth.uid()` is client or worker   |
+| `messages`         | `id`        | (`chat_id`, `sent_at`)                                                      | the caller can read the chat       |
 
-- Every rule is `.to(['read'])`; the schema-level `allow.resource(api)` is the only writer.
-- Subscriptions are disabled on every model except `Chat` and `Message`.
-- `Chat.lastMessageAt` is required and set at creation: a GSI only holds items that have the
-  sort key, and an empty chat must still be listed.
-- The deterministic chat id makes `openChat` idempotent (one chat per client/worker pair).
+- Functions in `private` (`fail`, `caller`, `caller_profile`, `assert_contact`) are not served
+  by the data API.
+- `HANDUTY:<CODE>` is raised by `private.fail`; the data API answers HTTP 400 with code `P0001`
+  and the text as `message` (checked on the deployed preview).
+- Postgres grants `execute` on new functions to `PUBLIC`; the migration revokes it and grants
+  the 10 API functions to `authenticated` only.
 
-## 4. The `api` Lambda
+## 4. Front end
 
-- `resourceGroupName: 'data'`: the function is both a resolver of the API and a client of it;
-  in its own stack that is a circular dependency between nested stacks.
-- One handler for all operations keeps a single cold start and one log group.
-- `handler.ts` only loads, checks ownership and writes; every decision that does not need I/O
-  is a pure function in `rules.ts`.
-- Errors: `RuleError(code)` → message `HANDUTY:<code>` (logged at `info`); a data client
-  failure is logged at `error` with the operation name and surfaces as `HANDUTY:INTERNAL`.
-- Overlap check: bookings of the service whose `startAt` is between `start − 120 min` and
-  `end` (the longest booking is 120 min), then `rules.assertNoOverlap`.
-- Abuse limits: `bookService` counts the caller's upcoming bookings (`bookingsByClient`, at
-  most 10 read) and `sendMessage` counts the caller's messages in the chat during the last
-  minute (`messagesByChat` by `sentAt`); both are single index queries, no extra table.
-
-## 5. Front end
-
-- **Session** (`context/Session.jsx`): `loading → signedOut | needsProfile | ready | error`.
-  It reloads on Hub `signedIn`/`signedOut` and after profile changes (`refresh`).
+- **Session** (`context/SessionProvider.jsx`): `loading → signedOut | needsProfile | ready |
+error`. It reads the user from `auth.getSession()` and reloads after sign-in, sign-out and
+  profile changes (`refresh`).
 - **Guards** (`RequireSession`): signed-out users go to `/login`, users without a profile to
   `/complete-profile`, a page for the other role redirects to `/home`.
 - **Closed sign-up** (`lib/config.js`, D12): unless the build sets `VITE_SIGN_UP_OPEN=true`,
-  `/register` redirects to `/login` and the sign-up links are hidden. Accounts created in
-  Cognito sign in with a temporary password; `Login` answers the
-  `CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED` step with `confirmSignIn`, and the guard then
-  sends the user to `/complete-profile` to pick a role and fill the profile.
-- **Sign-up** (when open): step 1 (account) → step 2 (personal data) → `signUp` → step 3 (email code) →
-  `confirmSignUp` → `signIn` → `registerProfile`. The step 2 data is kept in `sessionStorage`
-  (`lib/pendingProfile.js`) so a reload or a sign-in from the login page can finish it in
-  `/complete-profile`.
-- **Data access**: `lib/api.js` `run`/`unwrap` turn `{ data, errors }` into a value or an
-  `ApiError`; `errorMessageId` maps rule codes and Cognito error names to message ids.
-  `lib/queries.js` follows `nextToken` for the role-aware lists.
-- **Booking calendar**: `busySlots` + the chosen duration feed `react-datepicker`'s
-  `filterTime`, so taken slots cannot be picked; the Lambda checks again.
-- **i18n**: `react-intl`, language from `navigator.language` (`en*` → English, else Spanish).
-  Category names use the v1 Spanish ids (`Carpintería`…) mapped from the enum in
-  `constants/categories.js`.
-- Pages are `React.lazy` chunks; the entry chunk is ~240 kB (75 kB gzip).
+  `/register` redirects to `/login`; the backend refuses sign-ups too (`disableSignUp`).
+- **Data access**: pages call `lib/data.js` only. Lists page through `range()` (1000 rows per
+  read, the data API maximum). `errorMessageId` maps rule codes and Better Auth error codes to
+  message ids.
+- **Config**: a Gen 3 build has `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY` in
+  its environment; `vite.config.js` inlines them (or the local endpoint from
+  `amplify.local.json` and the key `hpk_v1.local`). The publishable key is public by design.
+- **i18n**, booking calendar, lazy pages: as in v2.
 
-## 6. Tests
+## 5. Tests
 
 | File                          | Env   | Covers                                                                        |
 | ----------------------------- | ----- | ----------------------------------------------------------------------------- |
-| `tests/rules.test.ts`         | node  | every business rule and error code                                            |
-| `tests/invocation.test.ts`    | node  | reading the Amplify function event (field, arguments, caller)                 |
-| `tests/api.test.js`           | node  | error mapping, `unwrap`, locale key parity, every backend code translated     |
-| `tests/register.test.jsx`     | jsdom | step validation, underage refusal, sign-up → confirm → profile, Cognito error |
-| `tests/login.test.jsx`        | jsdom | sign-in, first sign-in with a new password (validated)                        |
-| `tests/book.test.jsx`         | jsdom | total price, booking call, busy slot refused locally, backend rule message    |
+| `tests/database.test.ts`      | node  | every rule, RLS and grant, on the real migrations in PGlite (no Docker)       |
+| `tests/api.test.js`           | node  | error mapping, `unwrap`, `camelize`, locale parity, every SQL code translated |
+| `tests/register.test.jsx`     | jsdom | step validation, underage refusal, sign-up → profile, auth error              |
+| `tests/login.test.jsx`        | jsdom | sign-in and its errors                                                        |
+| `tests/book.test.jsx`         | jsdom | total price, booking call, busy slot refused locally, rule message            |
 | `tests/appointments.test.jsx` | jsdom | the upcoming / past words switch the list                                     |
 
-Amplify, Cognito and the session are mocked at the module boundary (`vi.mock`); no test
-needs AWS.
+UI tests mock `lib/data` and `lib/auth` at the module boundary; no test needs AWS.
+
+## 6. Deploy
+
+- `aws amplifygen3 deploy` (preview) or `--env production`: applies pending migrations, then
+  runs `npm run ci` (lint, format check, tests, build) and publishes `dist`.
+- Local: `aws amplifygen3 local run` needs Docker or Finch; `npm run dev` then talks to it.
 
 ## 7. Code standards
 
-`CODESTYLE.md`. Prettier and ESLint (`eslint.config.js`) run in the Amplify build before the
-tests. Branches follow gitflow (`develop`, `feature/*`, `release/*`, `hotfix/*`, `master`).
-Logs use a `[tag]` prefix (`[api]`, `[session]`, `[messages]`…), `error` for
-what failed and must be looked at, `warn` for what the app works around, `info` for events.
+`CODESTYLE.md`. Logs use a `[tag]` prefix (`[session]`, `[messages]`…), `error` for what
+failed and must be looked at, `warn` for what the app works around, `info` for events.

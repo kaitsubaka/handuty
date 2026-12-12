@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { FormattedMessage } from 'react-intl';
-import { confirmSignUp, resendSignUpCode, signIn, signUp } from 'aws-amplify/auth';
 import illustration from '../assets/ilLogin.svg';
 import logo from '../assets/logoLogin.png';
 import MessageModal from '../components/MessageModal';
@@ -10,6 +9,7 @@ import PersonalStep from '../components/register/PersonalStep';
 import { ROLES } from '../constants/roles';
 import { useSession } from '../context/Session';
 import { errorMessageId } from '../lib/api';
+import { signUp } from '../lib/auth';
 import { createProfile, savePendingProfile } from '../lib/pendingProfile';
 import { accountErrors, personalErrors } from '../lib/validation';
 import './Login.css';
@@ -31,15 +31,11 @@ const EMPTY_FORM = {
 export default function Register() {
   const session = useSession();
   const navigate = useNavigate();
-  const location = useLocation();
-  const confirmEmail = location.state?.confirmEmail;
-  const [step, setStep] = useState(confirmEmail ? 'confirm' : 'account');
-  const [form, setForm] = useState({ ...EMPTY_FORM, email: confirmEmail ?? '' });
-  const [code, setCode] = useState('');
+  const [step, setStep] = useState('account');
+  const [form, setForm] = useState(EMPTY_FORM);
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [errorId, setErrorId] = useState(null);
-  const [infoId, setInfoId] = useState(null);
   const [done, setDone] = useState(false);
 
   if (!done && session.status === 'ready') {
@@ -60,25 +56,6 @@ export default function Register() {
     }
   }
 
-  /** Signs in after the email is confirmed and creates the profile typed in step 2. */
-  async function finish() {
-    if (!form.password) {
-      navigate('/login');
-      return;
-    }
-    await signIn({ username: form.email.trim(), password: form.password });
-    try {
-      await createProfile(form);
-    } catch (error) {
-      console.warn('[register] profile creation failed, asking again', error);
-      await session.refresh();
-      navigate('/complete-profile');
-      return;
-    }
-    setDone(true);
-    await session.refresh();
-  }
-
   async function handleSignUp(event) {
     event.preventDefault();
     setTouched(true);
@@ -87,45 +64,25 @@ export default function Register() {
     }
     setSending(true);
     try {
-      const email = form.email.trim();
-      const { nextStep } = await signUp({
-        username: email,
-        password: form.password,
-        options: { userAttributes: { email } },
-      });
-      savePendingProfile(form);
-      if (nextStep.signUpStep === 'CONFIRM_SIGN_UP') {
-        setStep('confirm');
-      } else {
-        await finish();
-      }
+      await signUp(form.email, form.password, form.name.trim());
     } catch (error) {
       setErrorId(errorMessageId(error));
+      setSending(false);
+      return;
+    }
+    savePendingProfile(form);
+    try {
+      await createProfile(form);
+    } catch (error) {
+      console.warn('[register] profile creation failed, asking again', error);
+      await session.refresh();
+      navigate('/complete-profile');
+      return;
     } finally {
       setSending(false);
     }
-  }
-
-  async function handleConfirm(event) {
-    event.preventDefault();
-    setSending(true);
-    try {
-      await confirmSignUp({ username: form.email.trim(), confirmationCode: code.trim() });
-      await finish();
-    } catch (error) {
-      setErrorId(errorMessageId(error));
-    } finally {
-      setSending(false);
-    }
-  }
-
-  async function handleResend() {
-    try {
-      await resendSignUpCode({ username: form.email.trim() });
-      setInfoId('CodeSent');
-    } catch (error) {
-      setErrorId(errorMessageId(error));
-    }
+    setDone(true);
+    await session.refresh();
   }
 
   return (
@@ -174,40 +131,6 @@ export default function Register() {
               </button>
             </form>
           )}
-          {step === 'confirm' && (
-            <form className="register-izq-inputs" noValidate onSubmit={handleConfirm}>
-              <p className="registro-steps-der-tit">
-                <FormattedMessage id="ConfirmTitle" />
-              </p>
-              <p>
-                <FormattedMessage id="ConfirmText" values={{ email: form.email }} />
-              </p>
-              <label htmlFor="confirmCode">
-                <p>
-                  <FormattedMessage id="Code" />
-                </p>
-              </label>
-              <input
-                id="confirmCode"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-              />
-              <button
-                type="submit"
-                className="botonRegister"
-                disabled={sending || code.trim().length === 0}
-              >
-                <span>
-                  <FormattedMessage id="Confirm" />
-                </span>
-              </button>
-              <button type="button" className="registro-steps-but" onClick={handleResend}>
-                <FormattedMessage id="ResendCode" />
-              </button>
-            </form>
-          )}
           <div className="preguntaRegistro">
             <p>
               <FormattedMessage id="Already" />{' '}
@@ -221,7 +144,6 @@ export default function Register() {
         </div>
       </div>
       <MessageModal messageId={errorId} onClose={() => setErrorId(null)} />
-      <MessageModal messageId={infoId} variant="success" onClose={() => setInfoId(null)} />
       <MessageModal
         messageId={done ? 'CuentaExitosa' : null}
         title={<FormattedMessage id="RegisExito" />}

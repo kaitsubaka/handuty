@@ -4,19 +4,15 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { IntlProvider } from 'react-intl';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ApiError } from '../src/lib/api';
 import es from '../src/locales/es.json';
 
-const auth = vi.hoisted(() => ({
-  signUp: vi.fn(),
-  confirmSignUp: vi.fn(),
-  signIn: vi.fn(),
-  resendSignUpCode: vi.fn(),
-}));
-const mutations = vi.hoisted(() => ({ registerProfile: vi.fn() }));
+const auth = vi.hoisted(() => ({ signUp: vi.fn() }));
+const data = vi.hoisted(() => ({ registerProfile: vi.fn() }));
 const session = vi.hoisted(() => ({ status: 'signedOut', refresh: vi.fn() }));
 
-vi.mock('aws-amplify/auth', () => auth);
-vi.mock('../src/lib/amplify', () => ({ client: { mutations }, guestClient: {} }));
+vi.mock('../src/lib/auth', () => auth);
+vi.mock('../src/lib/data', () => data);
 vi.mock('../src/context/Session', () => ({ useSession: () => session }));
 
 const { default: Register } = await import('../src/pages/Register');
@@ -57,10 +53,8 @@ async function fillPersonal(user, { birthDate = '20/05/1990' } = {}) {
 beforeEach(() => {
   session.status = 'signedOut';
   session.refresh.mockResolvedValue(undefined);
-  auth.signUp.mockResolvedValue({ nextStep: { signUpStep: 'CONFIRM_SIGN_UP' } });
-  auth.confirmSignUp.mockResolvedValue({});
-  auth.signIn.mockResolvedValue({ nextStep: { signInStep: 'DONE' } });
-  mutations.registerProfile.mockResolvedValue({ data: { userId: 'u1' }, errors: undefined });
+  auth.signUp.mockResolvedValue({});
+  data.registerProfile.mockResolvedValue({ userId: 'u1' });
 });
 
 afterEach(() => {
@@ -98,47 +92,43 @@ describe('Register', () => {
     expect(auth.signUp).not.toHaveBeenCalled();
   });
 
-  it('signs up, confirms the code and creates the profile', async () => {
+  it('signs up, creates the profile and refreshes the session', async () => {
     const user = userEvent.setup();
     renderRegister();
     await fillAccount(user);
     await fillPersonal(user);
     await user.click(screen.getByRole('button', { name: es.Create }));
 
-    expect(auth.signUp).toHaveBeenCalledWith({
-      username: 'ana@example.com',
-      password: 'Str0ng!Pass',
-      options: { userAttributes: { email: 'ana@example.com' } },
-    });
-    expect(screen.getByText(es.ConfirmTitle)).toBeTruthy();
-
-    await user.type(screen.getByLabelText(es.Code), '123456');
-    await user.click(screen.getByRole('button', { name: es.Confirm }));
-
-    expect(auth.confirmSignUp).toHaveBeenCalledWith({
-      username: 'ana@example.com',
-      confirmationCode: '123456',
-    });
-    expect(auth.signIn).toHaveBeenCalledWith({
-      username: 'ana@example.com',
-      password: 'Str0ng!Pass',
-    });
-    expect(mutations.registerProfile).toHaveBeenCalledWith({
-      name: 'Ana Pérez',
-      role: 'WORKER',
-      city: 'Bogotá',
-      address: 'Calle 10 # 5-20',
-      phone: '3001234567',
-      idNumber: '1020304050',
-      birthDate: '1990-05-20',
-    });
     expect(await screen.findByText(es.CuentaExitosa)).toBeTruthy();
+    expect(auth.signUp).toHaveBeenCalledWith('ana@example.com', 'Str0ng!Pass', 'Ana Pérez');
+    expect(data.registerProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Ana Pérez',
+        role: 'WORKER',
+        city: 'Bogotá',
+        address: 'Calle 10 # 5-20',
+        phone: '3001234567',
+        idNumber: '1020304050',
+      }),
+    );
+    expect(session.refresh).toHaveBeenCalled();
+    expect(sessionStorage.getItem('handuty.pendingProfile')).toBeNull();
+  });
+
+  it('sends the user to complete the profile when its creation fails', async () => {
+    data.registerProfile.mockRejectedValue(new Error('boom'));
+    const user = userEvent.setup();
+    renderRegister();
+    await fillAccount(user);
+    await fillPersonal(user);
+    await user.click(screen.getByRole('button', { name: es.Create }));
+
+    expect(await screen.findByText('complete profile page')).toBeTruthy();
+    expect(sessionStorage.getItem('handuty.pendingProfile')).not.toBeNull();
   });
 
   it('shows a translated message when the email is taken', async () => {
-    auth.signUp.mockRejectedValue(
-      Object.assign(new Error('exists'), { name: 'UsernameExistsException' }),
-    );
+    auth.signUp.mockRejectedValue(new ApiError([{ code: 'user_already_exists', message: 'x' }]));
     const user = userEvent.setup();
     renderRegister();
     await fillAccount(user);

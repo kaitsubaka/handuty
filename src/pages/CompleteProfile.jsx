@@ -23,7 +23,7 @@ const EMPTY = {
   birthDate: null,
 };
 
-/** For a signed-in user without a profile (confirmed on another device, or creation failed). */
+/** For a signed-in user without a profile (profile creation failed after sign-up). */
 export default function CompleteProfile() {
   const intl = useIntl();
   const session = useSession();

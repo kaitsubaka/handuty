@@ -7,7 +7,7 @@ const email = Joi.string()
   .email({ tlds: { allow: false } })
   .required();
 
-/** Cognito's default policy: 8+ characters with upper and lower case, a number and a symbol. */
+/** Password policy: 8+ characters with upper and lower case, a number and a symbol. */
 const password = passwordComplexity({
   min: 8,
   max: 64,
@@ -59,12 +59,4 @@ export function personalErrors(form) {
 
 export function loginErrors(form) {
   return fieldsWithErrors(Joi.object({ email, password: Joi.string().min(1).required() }), form);
-}
-
-/** First sign-in of an account created in Cognito: the new password and its repetition. */
-export function newPasswordErrors(form) {
-  return fieldsWithErrors(
-    Joi.object({ password, passwordRepeat: Joi.valid(Joi.ref('password')).required() }),
-    form,
-  );
 }
