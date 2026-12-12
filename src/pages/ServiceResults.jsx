@@ -12,9 +12,8 @@ import Loading from '../components/Loading';
 import MessageModal from '../components/MessageModal';
 import Search from '../components/Search';
 import { CATEGORIES, categoryMessageId } from '../constants/categories';
-import { client } from '../lib/amplify';
-import { errorMessageId, run } from '../lib/api';
-import { all } from '../lib/queries';
+import { errorMessageId } from '../lib/api';
+import { listServices, openChat } from '../lib/data';
 import './ServiceResults.css';
 
 const PRICE_RANGES = [
@@ -28,16 +27,8 @@ const PRICE_RANGES = [
 const SORTS = {
   name: (a, b) => a.workerName.localeCompare(b.workerName),
   price: (a, b) => a.pricePerHour - b.pricePerHour,
-  rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0),
+  rating: (a, b) => Number(b.rating ?? 0) - Number(a.rating ?? 0),
 };
-
-function loadServices(category) {
-  return all((nextToken) =>
-    category
-      ? client.models.Service.servicesByCategory({ category }, { limit: 100, nextToken })
-      : client.models.Service.list({ limit: 100, nextToken }),
-  );
-}
 
 export default function ServiceResults() {
   const intl = useIntl();
@@ -56,7 +47,7 @@ export default function ServiceResults() {
 
   useEffect(() => {
     let active = true;
-    loadServices(category)
+    listServices(category)
       .then((items) => active && setLoaded({ category, services: items, failed: false }))
       .catch((error) => {
         console.error('[services] could not load services', error);
@@ -92,9 +83,9 @@ export default function ServiceResults() {
     return sort ? [...matches].sort(SORTS[sort]) : matches;
   }, [services, range, sort, text, intl]);
 
-  async function openChat(service) {
+  async function handleChat(service) {
     try {
-      const chat = await run(client.mutations.openChat({ workerId: service.workerId }));
+      const chat = await openChat(service.workerId);
       navigate(`/messages?chat=${encodeURIComponent(chat.id)}`);
     } catch (error) {
       setErrorId(errorMessageId(error));
@@ -208,7 +199,7 @@ export default function ServiceResults() {
                             src={ratingIcon}
                             alt={intl.formatMessage({ id: 'Rating' })}
                           />
-                          <p>{service.rating ?? '-'}</p>
+                          <p>{service.rating == null ? '-' : Number(service.rating)}</p>
                           <img className="detailIcon" src={usersIcon} alt="" />
                           <p>
                             <FormattedMessage
@@ -241,7 +232,7 @@ export default function ServiceResults() {
                       <button
                         type="button"
                         className="buttonMessage"
-                        onClick={() => openChat(service)}
+                        onClick={() => handleChat(service)}
                       >
                         <img className="detailIcon" src={messageIcon} alt="" />
                         <FormattedMessage id="SendMessage" />

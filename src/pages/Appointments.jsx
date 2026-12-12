@@ -15,11 +15,10 @@ import RatingModal from '../components/RatingModal';
 import { categoryMessageId } from '../constants/categories';
 import { ROLES } from '../constants/roles';
 import { useSession } from '../context/Session';
-import { client } from '../lib/amplify';
-import { errorMessageId, run } from '../lib/api';
+import { errorMessageId } from '../lib/api';
 import { chatIdFor } from '../lib/chat';
+import { cancelBooking, myBookings, openChat, rateBooking } from '../lib/data';
 import { durationMinutes } from '../lib/dates';
-import { myBookings } from '../lib/queries';
 import './Appointments.css';
 
 function BookingCard({ booking, isClient, past, onMessage, onCancel, onRate }) {
@@ -63,7 +62,7 @@ function BookingCard({ booking, isClient, past, onMessage, onCancel, onRate }) {
               <p>{booking.address}</p>
               <p>
                 <FormattedNumber
-                  value={booking.price}
+                  value={Number(booking.price)}
                   style="currency"
                   currency="COP"
                   maximumFractionDigits={0}
@@ -156,7 +155,7 @@ export default function Appointments() {
       return;
     }
     try {
-      const chat = await run(client.mutations.openChat({ workerId: booking.workerId }));
+      const chat = await openChat(booking.workerId);
       navigate(`/messages?chat=${encodeURIComponent(chat.id)}`);
     } catch (error) {
       setErrorId(errorMessageId(error));
@@ -167,7 +166,7 @@ export default function Appointments() {
     const booking = toCancel;
     setToCancel(null);
     try {
-      await run(client.mutations.cancelBooking({ id: booking.id }));
+      await cancelBooking(booking.id);
       setBookings((current) => current.filter((item) => item.id !== booking.id));
     } catch (error) {
       setErrorId(errorMessageId(error));
@@ -177,7 +176,7 @@ export default function Appointments() {
   async function handleRate(booking, rating) {
     setToRate(null);
     try {
-      const rated = await run(client.mutations.rateBooking({ id: booking.id, rating }));
+      const rated = await rateBooking(booking.id, rating);
       setBookings((current) => current.map((item) => (item.id === rated.id ? rated : item)));
     } catch (error) {
       setErrorId(errorMessageId(error));

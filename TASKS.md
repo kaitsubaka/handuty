@@ -5,6 +5,18 @@ described in `CHANGELOG.md`.
 
 Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked or with a note
 
+## v3.0 — Amplify Gen 3 experiment (`feature/amplify-gen3`)
+
+- [x] 1 Research Gen 3 (docs, CLI, SDK `@aws-amplifygen3/backend-client-js` 1.0.0) and map every
+      v2 piece to it (SPECS D14)
+- [x] 2 `amplify.jsonc` and the schema migration: 6 tables, RLS, 10 functions with R1–R8
+- [x] 3 Rule, RLS and grant tests on PGlite (`tests/database.test.ts`)
+- [x] 4 Front end on `lib/data.js` and `lib/auth.js`; chat polling; Login and Register without
+      the Cognito-only steps
+- [x] 5 Docs (SPECS, ARCHITECTURE, TODO, CHANGELOG, README, CLAUDE.md, CODESTYLE)
+- [ ] 6 First deploy and end-to-end check (`TODO.md`)
+- [ ] 7 Keep Gen 3 or go back to Gen 2
+
 ## v2.0 — Amplify Gen 2 migration
 
 ### Phase 0 — Documentation

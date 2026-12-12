@@ -7,3 +7,4 @@ amplifyconfiguration*
 *.log
 .DS_Store
 coverage/
+amplify.local.json

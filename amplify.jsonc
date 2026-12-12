@@ -1,0 +1,38 @@
+// Handuty on Amplify Gen 3: static Vite site + managed Postgres, data API and Better Auth.
+// Schema and business rules live in `migrations/` (applied by every deploy, in name order).
+{
+  "name": "handuty",
+
+  // Lint, format check, tests (including the SQL rules on PGlite) and the Vite build.
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run ci",
+    "output_directory": "dist"
+  },
+
+  // React Router owns every path.
+  "spa_fallback": "/index.html",
+
+  // Sign-in for every environment, and for `aws amplifygen3 local run`.
+  // D12: no public sign-up; the owner creates the demo accounts (scripts/create-demo-users.sh).
+  "backend": {
+    "auth": {
+      "appName": "Handuty",
+      "emailAndPassword": { "enabled": true, "disableSignUp": true },
+      "trustedOrigins": ["http://localhost:3000"]
+    }
+  },
+
+  "env": {
+    // Production trusts only its own origins (the defaults), not the local dev server.
+    "production": {
+      "backend": {
+        "auth": {
+          "appName": "Handuty",
+          "emailAndPassword": { "enabled": true, "disableSignUp": true }
+        }
+      }
+    },
+    "preview": {}
+  }
+}

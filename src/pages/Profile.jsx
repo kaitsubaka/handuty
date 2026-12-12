@@ -14,10 +14,9 @@ import ServiceModal from '../components/ServiceModal';
 import { categoryMessageId } from '../constants/categories';
 import { ROLES } from '../constants/roles';
 import { useSession } from '../context/Session';
-import { client } from '../lib/amplify';
-import { errorMessageId, run } from '../lib/api';
+import { errorMessageId } from '../lib/api';
+import { editProfile, myServices, removeService } from '../lib/data';
 import { fromAwsDate } from '../lib/dates';
-import { myServices } from '../lib/queries';
 import { contactErrors } from '../lib/validation';
 import './Profile.css';
 
@@ -49,7 +48,7 @@ function ContactModal({ show, initial, onClose, onSaved }) {
     }
     setSaving(true);
     try {
-      await run(client.mutations.editProfile(form));
+      await editProfile(form);
       await onSaved();
     } catch (error) {
       setErrorId(errorMessageId(error));
@@ -137,7 +136,7 @@ function WorkerServices({ session }) {
       return;
     }
     try {
-      await run(client.mutations.removeService({ id: service.id }));
+      await removeService(service.id);
       setServices((current) => current.filter((item) => item.id !== service.id));
     } catch (error) {
       setErrorId(errorMessageId(error));
@@ -192,7 +191,7 @@ function WorkerServices({ session }) {
               src={ratingIcon}
               alt={intl.formatMessage({ id: 'Rating' })}
             />
-            <p>{service.rating ?? '-'}</p>
+            <p>{service.rating == null ? '-' : Number(service.rating)}</p>
             <p className="costo">
               <FormattedMessage id="Cost" />
             </p>

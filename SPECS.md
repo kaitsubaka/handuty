@@ -1,7 +1,7 @@
 # SPECS — Handuty
 
-Status: **v2.0 (Amplify Gen 2 migration) implemented, waiting for the first cloud deploy** ·
-Last revision: 2026-11-12
+Status: **v3.0 experiment: Amplify Gen 3 (Postgres) on `feature/amplify-gen3`**; v2 (Gen 2)
+runs on `develop` · Last revision: 2026-12-12
 
 What Handuty does and why. How the code is built is in `ARCHITECTURE.md`, the task history in
 `TASKS.md`, pending work in `TODO.md` and implemented changes in `CHANGELOG.md`.
@@ -17,25 +17,28 @@ v1 (2021) was a React (CRA) front end plus an Express + MongoDB + socket.io API.
 runs: CRA 4 does not start on current Node, the API stored plain-text passwords, several
 controllers queried by the wrong filter, half the pages were not routed and the client and
 worker views called endpoints that did not exist. v2 keeps the product and its look and moves
-the back end to **AWS Amplify Gen 2**, inside the AWS Free Tier.
+the back end to **AWS Amplify Gen 2**, inside the AWS Free Tier. v3 is an experiment that moves
+it to **AWS Amplify Gen 3** (managed PostgreSQL, PostgREST data API, Better Auth; D14). The
+app is only used by test accounts, and v2 stays on `develop` to go back to.
 
 ## 2. Decisions
 
-| #   | Decision                                                                                                                                                                                                                                                           | Why                                                                                                                                                                                                                    |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Back end is Amplify Gen 2 (TypeScript, code-first): Cognito, AppSync + DynamoDB, one Lambda                                                                                                                                                                        | Managed, serverless, scales to zero; every piece has a free tier                                                                                                                                                       |
-| D2  | The Express API, MongoDB and socket.io are removed                                                                                                                                                                                                                 | AppSync replaces REST and its subscriptions replace socket.io                                                                                                                                                          |
-| D3  | **Reads go straight to AppSync; every write goes through a custom mutation** handled by one Lambda (`api`)                                                                                                                                                         | Owner rules alone cannot enforce the business rules (no double booking, one service per category, a client rates only their own finished booking, the averaged rating cannot be forged)                                |
-| D4  | Records reference users by Cognito `sub` (`identityClaim('sub')`)                                                                                                                                                                                                  | One stable id across models, readable by owner rules, no `sub::username` strings                                                                                                                                       |
-| D5  | Data is denormalised (names, category, address copied into the records that show them) and there are no `belongsTo`/`hasMany` links                                                                                                                                | Each model can have its own auth rules without leaking the other model's fields through a nested selection; one query per screen                                                                                       |
-| D6  | Personal data lives in `PrivateProfile`, readable only by its owner                                                                                                                                                                                                | Phone, ID number, birth date and address are never readable by other users                                                                                                                                             |
-| D7  | The booking keeps a copy of the client's address                                                                                                                                                                                                                   | The worker needs it for the visit without being able to read the client's private profile                                                                                                                              |
-| D8  | Front end moves from CRA to Vite + React 19, React Router 7, Bootstrap 5                                                                                                                                                                                           | CRA is unmaintained and does not run on Node 24                                                                                                                                                                        |
-| D9  | The look (CSS, illustrations, icons) and the Spanish/English texts are kept                                                                                                                                                                                        | The product design was finished; only the plumbing was broken                                                                                                                                                          |
-| D10 | Sign-up uses Cognito with email verification; the profile is created right after the first sign-in                                                                                                                                                                 | No Cognito custom attributes or triggers to maintain; a user who confirmed on another device is sent to "complete profile"                                                                                             |
-| D11 | The landing chart is public through the Identity Pool guest role (read-only `Service`)                                                                                                                                                                             | v1 showed it to anonymous visitors                                                                                                                                                                                     |
-| D12 | The deployed demo has no public sign-up: the owner creates the test accounts in Cognito, each sets its own password on the first sign-in and then completes its profile                                                                                            | Keeps strangers and spam out of a Free Tier demo and within Cognito's default email quota; `VITE_SIGN_UP_OPEN=true` plus `allowAdminCreateUserOnly: false` reopen the sign-up flow, which stays implemented and tested |
-| D13 | Demo accounts cannot change their password, email or delete themselves, and there is no "forgot password": access tokens are issued without the `aws.cognito.signin.user.admin` scope (pre token generation trigger, version 2) and account recovery is admin only | The demo passwords are public; without this anyone could lock the demo out. Free: the pool is on the Essentials plan (10k MAU free) and the trigger is a 128 MB Lambda                                                 |
+| #   | Decision                                                                                                                                                                                                                                | Why                                                                                                                       |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Back end is Amplify Gen 3: managed PostgreSQL 17, its PostgREST-compatible data API and managed Better Auth; schema and rules are SQL migrations in `migrations/`                                                                       | Managed, scales to zero (the backend sleeps after 5 idle minutes), one `amplify.jsonc`, $0 Basic plan                     |
+| D2  | AppSync, DynamoDB, Cognito and the `api` Lambda of v2 are removed; Gen 3 has no realtime, so the chat polls                                                                                                                             | Gen 3 offers none of them; polling every few seconds is enough for a chat between two people                              |
+| D3  | **Users only read tables (row-level security); every write is a `security definer` Postgres function** called through `rpc()`                                                                                                           | RLS alone cannot enforce the business rules; one function per operation checks them and writes in one transaction         |
+| D4  | Records reference users by the Better Auth user id (`auth.uid()`, text)                                                                                                                                                                 | One stable id, readable by RLS policies                                                                                   |
+| D5  | Data is denormalised (names, category, address copied into the records that show them) and each screen reads one table, without joins                                                                                                   | Each table has its own RLS policy and no policy can leak another table's fields through a join; one query per screen      |
+| D6  | Personal data lives in `private_profiles`, readable only by its owner                                                                                                                                                                   | Phone, ID number, birth date and address are never readable by other users                                                |
+| D7  | The booking keeps a copy of the client's address                                                                                                                                                                                        | The worker needs it for the visit without being able to read the client's private profile                                 |
+| D8  | Front end moves from CRA to Vite + React 19, React Router 7, Bootstrap 5                                                                                                                                                                | CRA is unmaintained and does not run on Node 24                                                                           |
+| D9  | The look (CSS, illustrations, icons) and the Spanish/English texts are kept                                                                                                                                                             | The product design was finished; only the plumbing was broken                                                             |
+| D10 | Sign-up uses Better Auth email and password and signs the user in at once; the profile is created right after                                                                                                                           | No email code step; a user without a profile is sent to "complete profile"                                                |
+| D11 | The landing chart is public: `anon` (the publishable key alone) may read `services`                                                                                                                                                     | v1 showed it to anonymous visitors                                                                                        |
+| D12 | The deployed demo has no public sign-up (`emailAndPassword.disableSignUp`): the owner creates the test accounts with `aws amplifygen3 backend user create` and each one completes its profile on the first sign-in                      | Keeps strangers and spam out of a free demo; `VITE_SIGN_UP_OPEN=true` plus `disableSignUp: false` reopen the sign-up flow |
+| D13 | Demo accounts cannot change their email or delete themselves (Better Auth defaults). **Gen 3 cannot turn off password change or reset**: if someone changes a demo password, the owner puts it back with `scripts/create-demo-users.sh` | The demo passwords are public; v2 locked them with a Cognito trigger that Gen 3 has no equivalent for                     |
+| D14 | v3 tries Amplify Gen 3 on its own branch; v2 (Gen 2) stays deployed from `develop`                                                                                                                                                      | Gen 3 is a different service with no migration path; data are test data, so nothing is migrated                           |
 
 ## 3. Roles and use cases
 
@@ -56,7 +59,7 @@ Two roles, chosen when the profile is created and never changed: `CLIENT` and `W
 | UC11 | Both    | Chats in real time; the home page shows the next booking and the last message                   |
 | UC12 | User    | Sees their profile (private data shown only to themselves) and edits phone, city and address    |
 
-## 4. Business rules (enforced in the `api` Lambda)
+## 4. Business rules (enforced in the Postgres functions of `migrations/`)
 
 - R1 Users are 18 or older (birth date checked on profile creation).
 - R2 A profile is created once per user; the role cannot change afterwards.
@@ -64,10 +67,11 @@ Two roles, chosen when the profile is created and never changed: `CLIENT` and `W
   characters; category from the fixed list of 11.
 - R4 Booking: only clients book; not in the past; starts on a 30-minute boundary; duration 30,
   60, 90 or 120 minutes; at most 90 days ahead; must not overlap another booking of the same
-  service; a client holds at most 10 upcoming bookings; total price = hourly price × hours.
+  service (an exclusion constraint, so two clients booking at once cannot both win); a client
+  holds at most 10 upcoming bookings; total price = hourly price × hours.
 - R5 Cancel: only the client of the booking, only before it starts.
 - R6 Rate: only the client, only after the booking ended, only once, integer 1–5. The service
-  keeps `ratingSum` / `ratingCount` and an average.
+  keeps `ratingSum` / `ratingCount` and an average, updated in the same transaction.
 - R7 Deleting a service keeps its past bookings (they carry their own copy of the data); it is
   refused while the service has upcoming bookings.
 - R8 Chats are opened by the client with a worker (one chat per pair); messages are 1–1000
@@ -76,49 +80,46 @@ Two roles, chosen when the profile is created and never changed: `CLIENT` and `W
 
 ## 5. Data model
 
-| Model            | Key            | Who can read              | Notes                                                                                                                                                                          |
-| ---------------- | -------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Profile`        | `userId` (sub) | any signed-in user        | `name`, `role`, `city`                                                                                                                                                         |
-| `PrivateProfile` | `userId` (sub) | owner                     | `phone`, `idNumber`, `birthDate`, `address`                                                                                                                                    |
-| `Service`        | `id`           | signed-in users, guests   | `workerId`, `workerName`, `category`, `pricePerHour`, `description`, `ratingSum`, `ratingCount`, `rating`; indexes by `workerId`, by `category`                                |
-| `Booking`        | `id`           | its client and its worker | `serviceId`, `clientId`, `workerId`, names, `category`, `address`, `startAt`, `endAt`, `price`, `rating`; indexes by `clientId`, `workerId`, `serviceId` (sorted by `startAt`) |
-| `Chat`           | `id`           | its two participants      | `clientId`, `workerId`, names, `participants`, `lastMessage`, `lastMessageAt`; indexes by `clientId`, `workerId`                                                               |
-| `Message`        | `id`           | the chat's participants   | `chatId`, `senderId`, `content`, `participants`; index by `chatId` sorted by `createdAt`                                                                                       |
+PostgreSQL tables in `public`, snake_case columns (the UI reads them as camelCase).
 
-No model accepts writes from users; writes are the custom mutations of §6.
+| Table              | Key                            | Who can read (RLS)        | Notes                                                                                                                                       |
+| ------------------ | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profiles`         | `user_id` (auth user)          | any signed-in user        | `name`, `role`, `city`                                                                                                                      |
+| `private_profiles` | `user_id`                      | owner                     | `phone`, `id_number`, `birth_date`, `address`                                                                                               |
+| `services`         | `id`                           | everyone, signed out too  | `worker_id`, `worker_name`, `category`, `price_per_hour`, `description`, `rating_sum`, `rating_count`, `rating`; unique per worker+category |
+| `bookings`         | `id`                           | its client and its worker | `service_id`, `client_id`, `worker_id`, names, `category`, `address`, `start_at`, `end_at`, `price`, `rating`; no overlap per service       |
+| `chats`            | `id` = `<clientId>_<workerId>` | its two participants      | `client_id`, `worker_id`, names, `last_message`, `last_message_at`                                                                          |
+| `messages`         | `id`                           | the chat's participants   | `chat_id`, `sender_id`, `content`, `sent_at`                                                                                                |
 
-## 6. API (custom operations)
+Users have `select` only; writes are the functions of §6.
 
-Mutations: `registerProfile`, `editProfile`, `saveService` (create or edit), `removeService`,
-`bookService`, `cancelBooking`, `rateBooking`, `openChat`, `sendMessage`. Each takes only
+## 6. API (Postgres functions, `backend.rpc(name, args)`)
+
+Writes: `register_profile`, `edit_profile`, `save_service` (create or edit), `remove_service`,
+`book_service`, `cancel_booking`, `rate_booking`, `open_chat`, `send_message`. Each takes only
 what the user decides; the caller's identity, names, prices and copies are filled in by the
-Lambda.
+function.
 
-Query: `busySlots(serviceId)` returns only the start and end of the upcoming bookings of a
+Read: `busy_slots(p_service_id)` returns only the start and end of the upcoming bookings of a
 service, so the booking calendar can disable taken slots without letting a client read other
 clients' bookings.
 
-Every rule violation comes back as a GraphQL error whose message is `HANDUTY:<CODE>`; the UI
-shows the translation `error.<CODE>`.
+Every rule violation raises an error whose message is `HANDUTY:<CODE>`; the UI shows the
+translation `error.<CODE>`.
 
-## 7. Free Tier guardrails
+## 7. Cost guardrails (Amplify Basic plan, $0)
 
-- No always-on resources: no provisioned concurrency, NAT, RDS or OpenSearch.
-- One Lambda, 512 MB, 10 s timeout, invoked only by writes.
-- DynamoDB on demand; Cognito with its default email sender (no SES); AppSync user pool + IAM
-  only (no API key to rotate).
-- Lambda logs kept 1 week.
-- Monthly cost for a demo is expected to stay at the free allowances: Lambda 1M requests and
-  DynamoDB 25 GB are always free, Cognito's first 10k MAU are free, AppSync and Amplify Hosting
-  are free for 12 months or covered by the new-account credits. An AWS Budgets alert is the
-  owner's job (`TODO.md`).
-- Abuse and cost guards, all free (no WAF): the account is on the AWS Free plan, which is never
-  charged (the credits are used and then free access ends), so the worst an attack can do is
-  spend credits. Cognito throttles sign-in; sign-up is closed (D12); the account caps Lambda at
-  10 concurrent executions; R4 and R8 limit bookings and messages per user; every text input
-  has a maximum length; Amplify Hosting sends security headers (`customHttp.yml`: CSP, HSTS,
-  no framing, no sniffing). Shield Standard (free, automatic on CloudFront) absorbs network
-  floods.
+- One app on the Basic plan: 100 backend capacity unit hours per backend and month, 1 GB of
+  database, 5 vCPU hours of hosting compute. When an allowance runs out the resource pauses
+  until next month instead of charging (`aws amplifygen3 backend resume` after a pause); a
+  Basic backend is also paused after 7 days without traffic.
+- The backend sleeps after 5 idle minutes (0 capacity units). The chat polls only while a chat
+  is open and the tab is visible, so an idle tab does not keep it awake.
+- `maxBackendCapacityUnits` stays at the Basic limit (1).
+- Abuse limits: sign-up is closed (D12); Better Auth rate-limits sign-in; R4 and R8 limit
+  bookings and messages per user; every text input has a maximum length.
+- Lost compared with v2: custom security headers (Gen 3 cannot set them for a static site; the
+  build puts the Content-Security-Policy in a meta tag, HSTS and `frame-ancestors` are gone).
 
 ## 8. Non-functional requirements
 

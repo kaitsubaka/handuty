@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Hub } from 'aws-amplify/utils';
-import { getCurrentUser, signOut as amplifySignOut } from 'aws-amplify/auth';
-import { client } from '../lib/amplify';
-import { run } from '../lib/api';
+import { currentUserId, signOut as authSignOut } from '../lib/auth';
+import { getPrivateProfile, getProfile } from '../lib/data';
 import { SessionContext } from './Session';
 
 async function loadSession() {
   let userId;
   try {
-    ({ userId } = await getCurrentUser());
-  } catch {
+    userId = await currentUserId();
+  } catch (error) {
+    console.warn('[session] could not read the session', error);
+    return { status: 'signedOut' };
+  }
+  if (!userId) {
     return { status: 'signedOut' };
   }
   try {
-    const profile = await run(client.models.Profile.get({ userId }));
+    const profile = await getProfile(userId);
     if (!profile) {
       return { status: 'needsProfile', userId };
     }
-    const privateProfile = await run(client.models.PrivateProfile.get({ userId }));
+    const privateProfile = await getPrivateProfile(userId);
     return { status: 'ready', userId, profile, privateProfile };
   } catch (error) {
     console.error('[session] could not load the profile', error);
@@ -38,21 +40,14 @@ export function SessionProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-    const load = () => loadSession().then((loaded) => active && setSession(loaded));
-    load();
-    const stopListening = Hub.listen('auth', ({ payload }) => {
-      if (payload.event === 'signedIn' || payload.event === 'signedOut') {
-        load();
-      }
-    });
+    loadSession().then((loaded) => active && setSession(loaded));
     return () => {
       active = false;
-      stopListening();
     };
   }, []);
 
   const signOut = useCallback(async () => {
-    await amplifySignOut();
+    await authSignOut();
     setSession({ status: 'signedOut' });
   }, []);
 

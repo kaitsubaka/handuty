@@ -9,12 +9,13 @@ import Loading from '../components/Loading';
 import MessageModal from '../components/MessageModal';
 import { ROLES } from '../constants/roles';
 import { useSession } from '../context/Session';
-import { client } from '../lib/amplify';
-import { errorMessageId, run } from '../lib/api';
-import { all, myChats } from '../lib/queries';
+import { errorMessageId } from '../lib/api';
+import { messagesOf, myChats, sendMessage } from '../lib/data';
 import './Messenger.css';
 
 const MAX_LENGTH = 1000;
+const MESSAGES_POLL_MS = 4000;
+const CHATS_POLL_MS = 15_000;
 
 function appendUnique(messages, message) {
   return messages.some((item) => item.id === message.id) ? messages : [...messages, message];
@@ -32,7 +33,7 @@ function withActivity(chats, chatId, message) {
       ? { ...chat, lastMessage: message.content, lastMessageAt: message.sentAt }
       : chat,
   );
-  return updated.sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
+  return updated.sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
 }
 
 export default function Messenger() {
@@ -65,28 +66,52 @@ export default function Messenger() {
       return undefined;
     }
     let active = true;
-    all((nextToken) =>
-      client.models.Message.messagesByChat(
-        { chatId: openChatId },
-        { sortDirection: 'ASC', limit: 100, nextToken },
-      ),
-    )
-      .then((loaded) => active && setThread({ chatId: openChatId, messages: loaded }))
-      .catch((error) => console.error('[messages] could not load messages', error));
-    const subscription = client.models.Message.onCreate({
-      filter: { chatId: { eq: openChatId } },
-    }).subscribe({
-      next: (message) => {
-        setThread((current) => withMessage(current, message));
-        setChats((current) => withActivity(current, message.chatId, message));
-      },
-      error: (error) => console.warn('[messages] live updates stopped', error),
-    });
+    let last = null;
+
+    function receive(received) {
+      if (!active || received.length === 0) {
+        return;
+      }
+      last = received[received.length - 1].sentAt;
+      setThread((current) => {
+        const base = current.chatId === openChatId ? current : { chatId: openChatId, messages: [] };
+        return received.reduce(withMessage, base);
+      });
+      setChats((current) => withActivity(current, openChatId, received[received.length - 1]));
+    }
+
+    async function poll() {
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      try {
+        receive(await messagesOf(openChatId, last ?? undefined));
+      } catch (error) {
+        console.warn('[messages] could not fetch new messages', error);
+      }
+    }
+
+    poll();
+    const timer = setInterval(poll, MESSAGES_POLL_MS);
+    document.addEventListener('visibilitychange', poll);
     return () => {
       active = false;
-      subscription.unsubscribe();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
     };
   }, [openChatId]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      myChats(session)
+        .then(setChats)
+        .catch((error) => console.warn('[messages] could not refresh chats', error));
+    }, CHATS_POLL_MS);
+    return () => clearInterval(timer);
+  }, [session]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'smooth' });
@@ -100,7 +125,7 @@ export default function Messenger() {
     }
     setSending(true);
     try {
-      const message = await run(client.mutations.sendMessage({ chatId: selected.id, content }));
+      const message = await sendMessage(selected.id, content);
       setThread((current) => withMessage(current, message));
       setChats((current) => withActivity(current, selected.id, message));
       setDraft('');

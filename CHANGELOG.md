@@ -2,7 +2,37 @@
 
 Implemented changes, newest first. Pending work belongs in `TODO.md`.
 
-## Unreleased
+## Unreleased — v3.0 experiment (Amplify Gen 3), branch `feature/amplify-gen3`
+
+### Changed
+
+- Back end moved from Amplify Gen 2 (Cognito, AppSync, DynamoDB, one Lambda) to Amplify Gen 3:
+  managed PostgreSQL, its PostgREST-compatible data API and managed Better Auth, configured by
+  `amplify.jsonc` and one SQL migration.
+- Business rules moved from `rules.ts` in the Lambda to `security definer` Postgres functions
+  called with `rpc()`; tables are read-only for users under row-level security.
+- Pages call one data module (`src/lib/data.js`) instead of the Amplify client.
+- Live chat became polling (Gen 3 has no realtime).
+- Sign-up signs the user in at once (no email code); the first sign-in of an admin-created
+  account no longer asks for a new password.
+- Rule tests run the real SQL on PGlite (in-process Postgres) instead of testing TypeScript
+  functions.
+
+### Fixed
+
+- Two clients booking the same slot at the same instant could both succeed: an exclusion
+  constraint now refuses the second one.
+- Two ratings at the same instant could lose one: the service average is updated in one
+  statement, in the booking's transaction.
+- A failure between the two writes of the profile creation left the user unable to finish it;
+  both rows are now written in one transaction.
+
+### Removed
+
+- `amplify/` (Gen 2 backend), `amplify.yml`, `customHttp.yml`, the pre token generation
+  trigger, and the `aws-amplify` and Amplify Gen 2 CDK packages.
+
+## Unreleased (v2)
 
 ### Added
 

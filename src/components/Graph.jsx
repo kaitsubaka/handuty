@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { useIntl } from 'react-intl';
 import { categoryMessageId } from '../constants/categories';
-import { client, guestClient } from '../lib/amplify';
-import { run } from '../lib/api';
+import { serviceDirectory } from '../lib/data';
 import { useSession } from '../context/Session';
 
 const WIDTH = 700;
@@ -22,8 +21,7 @@ export default function Graph() {
     if (status === 'loading') {
       return;
     }
-    const api = status === 'signedOut' ? guestClient : client;
-    run(api.models.Service.list({ selectionSet: ['category', 'workerId'], limit: 1000 }))
+    serviceDirectory()
       .then((services) => {
         const workers = new Map();
         for (const service of services) {

@@ -7,7 +7,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', '.amplify', 'amplify_outputs*.json'] },
+  { ignores: ['dist', 'coverage', '.amplify'] },
   {
     files: ['src/**/*.{js,jsx}', 'tests/**/*.{js,jsx}'],
     extends: [
@@ -25,7 +25,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['amplify/**/*.ts', 'tests/**/*.ts'],
+    files: ['tests/**/*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: { globals: globals.node },
   },

@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { IntlProvider } from 'react-intl';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ApiError } from '../src/lib/api';
 import es from '../src/locales/es.json';
 
 const api = vi.hoisted(() => ({
@@ -12,14 +13,7 @@ const api = vi.hoisted(() => ({
   bookService: vi.fn(),
 }));
 
-vi.mock('../src/lib/amplify', () => ({
-  client: {
-    models: { Service: { get: api.getService } },
-    queries: { busySlots: api.busySlots },
-    mutations: { bookService: api.bookService },
-  },
-  guestClient: {},
-}));
+vi.mock('../src/lib/data', () => api);
 vi.mock('../src/context/Session', () => ({
   useSession: () => ({
     status: 'ready',
@@ -54,9 +48,9 @@ function renderBook() {
 }
 
 beforeEach(() => {
-  api.getService.mockResolvedValue({ data: SERVICE });
-  api.busySlots.mockResolvedValue({ data: [] });
-  api.bookService.mockResolvedValue({ data: { id: 'b1' } });
+  api.getService.mockResolvedValue(SERVICE);
+  api.busySlots.mockResolvedValue([]);
+  api.bookService.mockResolvedValue({ id: 'b1' });
 });
 
 afterEach(() => {
@@ -96,9 +90,7 @@ describe('Book', () => {
     start.setSeconds(0, 0);
     start.setMinutes(start.getMinutes() < 30 ? 30 : 60);
     const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
-    api.busySlots.mockResolvedValue({
-      data: [{ startAt: start.toISOString(), endAt: end.toISOString() }],
-    });
+    api.busySlots.mockResolvedValue([{ startAt: start.toISOString(), endAt: end.toISOString() }]);
     const user = userEvent.setup();
     renderBook();
     await screen.findByText('Juan Gómez');
@@ -109,7 +101,7 @@ describe('Book', () => {
   });
 
   it('shows the backend rule message when booking fails', async () => {
-    api.bookService.mockResolvedValue({ data: null, errors: [{ message: 'HANDUTY:SLOT_TAKEN' }] });
+    api.bookService.mockRejectedValue(new ApiError([{ message: 'HANDUTY:SLOT_TAKEN' }]));
     const user = userEvent.setup();
     renderBook();
     await screen.findByText('Juan Gómez');
