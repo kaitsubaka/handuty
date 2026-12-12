@@ -59,6 +59,14 @@ Two roles, chosen when the profile is created and never changed: `CLIENT` and `W
 | UC11 | Both    | Chats in real time; the home page shows the next booking and the last message                   |
 | UC12 | User    | Sees their profile (private data shown only to themselves) and edits phone, city and address    |
 
+- **D15 Usage analytics from the platform's own records.** "Is anyone using it?" is answered by
+  `npm run usage`, which reads the production access log (visitors per day by distinct IP,
+  countries, sign-ins per account, actions per business function, bots left out) and 30 days of
+  CloudWatch request metrics. Why not a tracker in the page: no third party sees the visitors,
+  no cookie banner, no CSP change and no extra request on every page. Limits: the log is kept 7
+  days (older days have request counts only), the SPA's in-app navigation is not a page load,
+  and visitors are distinct IP addresses, not people.
+
 ## 4. Business rules (enforced in the Postgres functions of `migrations/`)
 
 - R1 Users are 18 or older (birth date checked on profile creation).
@@ -118,6 +126,10 @@ translation `error.<CODE>`.
 - `maxBackendCapacityUnits` stays at the Basic limit (1).
 - Abuse limits: sign-up is closed (D12); Better Auth rate-limits sign-in; R4 and R8 limit
   bookings and messages per user; every text input has a maximum length.
+- Usage analytics (D15) read the access log and the CloudWatch metrics Amplify already
+  records; the production access log is delivered at 100% (CloudWatch Logs, kept 7 days), which
+  at demo traffic stays inside the CloudWatch free tier (5 GB of ingestion a month). Nothing is
+  added to the page and nothing wakes the backend.
 - Lost compared with v2: custom security headers (Gen 3 cannot set them for a static site; the
   build puts the Content-Security-Policy in a meta tag, HSTS and `frame-ancestors` are gone).
 

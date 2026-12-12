@@ -25,7 +25,10 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked or wit
 - [x] 8 Production deploy (2026-12-12): https://handuty.amplify.app, migration applied,
       `/health` 200; demo accounts created (`scripts/create-demo-users.sh production`) and their
       profiles completed (Worker, Customer); visitor checks and sign-in of both accounts pass
-- [ ] 9 Keep Gen 3 or go back to Gen 2
+- [x] 9 Usage analytics (D15): production access log at 100%, `npm run usage` report
+      (accounts, visitors per day and country, sign-ins, actions, 30 days of request metrics),
+      checked against production
+- [ ] 10 Keep Gen 3 or go back to Gen 2
 
 ## v2.0 — Amplify Gen 2 migration
 
