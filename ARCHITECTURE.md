@@ -42,6 +42,7 @@ amplify.jsonc               Gen 3 app: build command, SPA fallback, sign-in sett
 migrations/                 SQL migrations, applied in name order by every deploy (no down migrations)
   20261212000000_handuty_schema.sql   enums, 6 tables, RLS, private helpers, 10 functions, grants
 scripts/create-demo-users.sh          demo accounts (create, or put the published password back)
+scripts/usage.mjs                     usage report from the access log and metrics (npm run usage)
 src/                        React app (JSX)
   main.jsx                  IntlProvider, Router, SessionProvider
   App.jsx                   routes, lazy pages, RequireSession guards
@@ -111,6 +112,11 @@ UI tests mock `lib/data` and `lib/auth` at the module boundary; no test needs AW
 - `aws amplifygen3 deploy` (preview) or `--env production`: applies pending migrations, then
   runs `npm run ci` (lint, format check, tests, build) and publishes `dist`.
 - Local: `aws amplifygen3 local run` needs Docker or Finch; `npm run dev` then talks to it.
+- Usage: `npm run usage [-- <env> <days>]` (production, 7 days by default) runs four CloudWatch
+  Logs Insights queries on `/aws/amplifygen3/handuty/<env>/access-logs` and reads the daily
+  `WebRequests` and `BackendRequests` metrics, through the AWS CLI with the caller's
+  credentials. The production access log is set to 100% (`aws amplifygen3 logs-config edit
+--access-log-cwl-sampling-rate 100 -e production`) so the counts are exact.
 
 ## 7. Code standards
 

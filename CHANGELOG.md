@@ -4,6 +4,12 @@ Implemented changes, newest first. Pending work belongs in `TODO.md`.
 
 ## Unreleased — v3.0 experiment (Amplify Gen 3), branch `feature/amplify-gen3`
 
+### Added
+
+- `npm run usage`: who used the deployed app (visitors per day and country, sign-ins per
+  account, bookings, messages and other actions), read from the access log and metrics Amplify
+  already records; the production access log now keeps every request.
+
 ### Changed
 
 - Back end moved from Amplify Gen 2 (Cognito, AppSync, DynamoDB, one Lambda) to Amplify Gen 3:
