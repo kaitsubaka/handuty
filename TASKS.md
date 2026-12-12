@@ -14,8 +14,16 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked or wit
 - [x] 4 Front end on `lib/data.js` and `lib/auth.js`; chat polling; Login and Register without
       the Cognito-only steps
 - [x] 5 Docs (SPECS, ARCHITECTURE, TODO, CHANGELOG, README, CLAUDE.md, CODESTYLE)
-- [ ] 6 First deploy and end-to-end check (`TODO.md`)
-- [ ] 7 Keep Gen 3 or go back to Gen 2
+- [x] 6 Preview deploy (2026-12-12, us-east-1, app `handuty`): migration applied, `/health` 200,
+      site 200; as a visitor the catalog is readable and profiles, private profiles and the write
+      functions are refused; landing chart renders from the public read with no console errors
+- [x] 7 Signed-in API check on preview with both demo accounts (18/18): profile completion,
+      `PROFILE_EXISTS`, service publish and `CATEGORY_TAKEN`, search, booking price, overlap
+      refused (`SLOT_TAKEN`), busy slots without names, worker sees the booking but not the
+      client's private profile, chat both ways, `FORBIDDEN` cancel by the worker, cancel by the
+      client; rule errors arrive as HTTP 400, code `P0001`, message `HANDUTY:<CODE>`
+- [ ] 8 Production deploy and demo accounts (`TODO.md`)
+- [ ] 9 Keep Gen 3 or go back to Gen 2
 
 ## v2.0 — Amplify Gen 2 migration
 

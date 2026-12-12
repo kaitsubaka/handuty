@@ -71,7 +71,8 @@ vite.config.js              inlines the backend URL and key, CSP meta tag, dev s
 
 - Functions in `private` (`fail`, `caller`, `caller_profile`, `assert_contact`) are not served
   by the data API.
-- `HANDUTY:<CODE>` is raised by `private.fail`; the data API returns it as the error message.
+- `HANDUTY:<CODE>` is raised by `private.fail`; the data API answers HTTP 400 with code `P0001`
+  and the text as `message` (checked on the deployed preview).
 - Postgres grants `execute` on new functions to `PUBLIC`; the migration revokes it and grants
   the 10 API functions to `authenticated` only.
 

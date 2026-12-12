@@ -4,14 +4,13 @@ Current limitations and work still to do. Implemented changes belong in `CHANGEL
 
 ## Gen 3 experiment (v3)
 
-- First deploy: update the AWS CLI (`winget upgrade Amazon.AWSCLI`) until `aws amplifygen3 help`
-  works, sign in with `aws login`, run `aws amplifygen3 deploy` (preview) and then
-  `--env production`, and create the demo accounts with `scripts/create-demo-users.sh`.
-- End-to-end check on the deployed app, both roles: sign-in, complete profile, publish a
-  service, search, book (taken slots disabled, overlap refused), cancel, rate, chat both ways
-  (polling), landing chart signed out.
-- Check that a `raise exception` reaches the browser as `error.message = 'HANDUTY:<CODE>'`
-  (standard PostgREST behaviour; the Gen 3 docs do not describe it).
+- Production deploy (`aws amplifygen3 deploy --env production`) and its demo accounts
+  (`scripts/create-demo-users.sh production`), after preview was checked.
+- Sign-in from the browser UI was not clicked through on preview (the API flows were); check the
+  login page, the booking calendar and the chat polling by hand.
+- Run Amplify's security lint (`aws amplifygen3 db lint --env preview`): it needs Docker, Finch
+  or a local `psql` 16+, none of which is installed; the PGlite tests cover the same RLS and
+  grants.
 - Connect the GitHub repository to the Gen 3 app (Git source `master` for production) once the
   experiment is kept; until then deploys come from the CLI.
 - Local backend: needs Docker Desktop or Finch (`aws amplifygen3 local run`).

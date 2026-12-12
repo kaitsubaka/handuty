@@ -48,8 +48,8 @@ Details: [SPECS.md](SPECS.md) (decisions, business rules, data model),
 
 ## Live demo
 
-Gen 2 (branch `develop`): https://develop.d1l89y1rcg3qnl.amplifyapp.com. The Gen 3 experiment
-is not deployed yet (`TODO.md`).
+- Gen 3 experiment (preview environment): https://preview-d5py--handuty.amplify.app
+- Gen 2 (branch `develop`): https://develop.d1l89y1rcg3qnl.amplifyapp.com
 
 Public sign-up is closed; sign in with one of the demo accounts:
 
