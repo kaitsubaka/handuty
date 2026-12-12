@@ -25,13 +25,14 @@ version runs from `develop`.
 | API            | PostgREST-compatible data API (`@aws-amplifygen3/backend-client-js`)        |
 | Data           | PostgreSQL 17 with row-level security                                       |
 | Business logic | `security definer` Postgres functions, one transaction per operation        |
+| Realtime       | AppSync Events (chat notifications), trusting the Gen 3 sign-in             |
 | Infrastructure | AWS Amplify Gen 3 (`amplify.jsonc`, SQL migrations), Basic plan ($0)        |
 | Tests          | Vitest + Testing Library; the SQL rules run on PGlite (no AWS, no Docker)   |
 
 ```
 Browser ── reads ──► data API ──► Postgres tables      (RLS decides what each user sees)
         ── writes ─► data API ──► rpc: Postgres function ──► rules + writes, one transaction
-        ── chat ───  polls new messages every 4 s
+        ── chat ───► AppSync Events: "chat X changed" ──► the other side re-reads it
 ```
 
 Details: [SPECS.md](SPECS.md) (decisions, business rules, data model),
@@ -75,7 +76,8 @@ aws amplifygen3 local run        # local Postgres, auth and data API (Docker or 
 npm run dev                      # http://localhost:3000
 ```
 
-Deploy: `aws login`, then `aws amplifygen3 deploy` (preview) or
+Deploy: `aws login`; the first time for an environment, `node scripts/deploy-realtime.mjs
+preview` (or `production`); then `aws amplifygen3 deploy` (preview) or
 `aws amplifygen3 deploy --env production`. Each deploy applies the pending migrations, runs
 `npm run ci` and publishes `dist`.
 

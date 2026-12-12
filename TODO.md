@@ -5,13 +5,18 @@ Current limitations and work still to do. Implemented changes belong in `CHANGEL
 ## Gen 3 experiment (v3)
 
 - Sign-in from the browser UI was not clicked through (the API flows were, on preview); check the
-  login page, the booking calendar and the chat polling by hand.
+  login page, the booking calendar and the realtime chat by hand.
 - Run Amplify's security lint (`aws amplifygen3 db lint --env preview`): it needs Docker, Finch
   or a local `psql` 16+, none of which is installed; the PGlite tests cover the same RLS and
   grants.
 - Connect the GitHub repository to the Gen 3 app (Git source `master` for production) once the
   experiment is kept; until then deploys come from the CLI.
-- Local backend: needs Docker Desktop or Finch (`aws amplifygen3 local run`).
+- Local backend: needs Docker Desktop or Finch (`aws amplifygen3 local run`). Locally the chat
+  polls: the realtime stack trusts only a deployed backend's tokens.
+- Realtime covers the chat only; a new or cancelled booking could notify the other side the same
+  way (`/inbox/<id>` with a booking signal) instead of showing on the next visit.
+- Unread messages are not shown outside the Messages page: the inbox connection is opened only
+  there.
 - Decide between Gen 3 and Gen 2 (`develop`) after the check; remove the Gen 2 app and its
   Budgets alert if Gen 3 stays.
 
@@ -21,7 +26,6 @@ Current limitations and work still to do. Implemented changes belong in `CHANGEL
   `changePassword` or password reset off. `scripts/create-demo-users.sh` puts them back.
 - No custom response headers for a static site: HSTS and `frame-ancestors` are gone; the CSP is
   a meta tag injected by the build.
-- No realtime: the chat polls (4 s for the open chat, 15 s for the list).
 - The Basic plan pauses the backend after 7 days without traffic (`aws amplifygen3 backend
 resume`), and a sleeping backend takes a few seconds to wake on the first request.
 

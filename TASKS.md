@@ -28,6 +28,10 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked or wit
 - [x] 9 Usage analytics (D15): production access log at 100%, `npm run usage` report
       (accounts, visitors per day and country, sign-ins, actions, 30 days of request metrics),
       checked against production
+- [x] 11 Review of every decision (SPECS §2): D2 and D5 rewritten, D14 updated after the merge,
+      D16 and D17 added
+- [x] 12 Realtime chat on AppSync Events (D16, D17): stack and handlers, client with reconnect
+      and polling fallback, overlap fix for late-committed messages; checked live on preview
 - [ ] 10 Keep Gen 3 or go back to Gen 2
 
 ## v2.0 — Amplify Gen 2 migration
