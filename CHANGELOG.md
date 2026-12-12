@@ -18,13 +18,17 @@ Implemented changes, newest first. Pending work belongs in `TODO.md`.
 - Business rules moved from `rules.ts` in the Lambda to `security definer` Postgres functions
   called with `rpc()`; tables are read-only for users under row-level security.
 - Pages call one data module (`src/lib/data.js`) instead of the Amplify client.
-- Live chat became polling (Gen 3 has no realtime).
+- Live chat runs on AppSync Events next to Gen 3 (Gen 3 has no realtime): the other side is
+  told "chat X changed" and re-reads it under RLS; polling remains only as the fallback.
 - Sign-up signs the user in at once (no email code); the first sign-in of an admin-created
   account no longer asks for a new password.
 - Rule tests run the real SQL on PGlite (in-process Postgres) instead of testing TypeScript
   functions.
 
 ### Fixed
+
+- A chat message whose transaction committed after a newer one had been read was never shown:
+  every re-read now overlaps 30 s and drops duplicates.
 
 - Two clients booking the same slot at the same instant could both succeed: an exclusion
   constraint now refuses the second one.
