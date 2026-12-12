@@ -32,6 +32,9 @@ Legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[!]` blocked or wit
       D16 and D17 added
 - [x] 12 Realtime chat on AppSync Events (D16, D17): stack and handlers, client with reconnect
       and polling fallback, overlap fix for late-committed messages; checked live on preview
+- [x] 13 Realtime in production (2026-12-12): stack `handuty-realtime-production`, site
+      redeployed; both demo accounts connect, own-inbox only, WebSocket and HTTPS signals
+      delivered (0.4 s; 3.3 s for a first HTTPS publish), CSP allows the AppSync hosts
 - [ ] 10 Keep Gen 3 or go back to Gen 2
 
 ## v2.0 — Amplify Gen 2 migration
